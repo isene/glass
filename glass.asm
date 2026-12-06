@@ -2858,6 +2858,31 @@ x11_drain_until_reply_at:
     pop r12
     ret
 
+; x11_reply_hdr: read 32-byte packets into x11_buf until a reply (type 1)
+; lands, dropping any event read first. An event can come before a
+; reply at startup: a ClientMessage that reached our new window shifted
+; every later reply by one, so RENDER got major opcode 0 and no text
+; was drawn. Returns rax = 32 on a reply. On an X error or a failed
+; read it returns -1 with the atom field [x11_buf + 8] zeroed.
+x11_reply_hdr:
+.rh_read:
+    mov rax, SYS_READ
+    mov rdi, [x11_fd]
+    lea rsi, [x11_buf]
+    mov edx, 32
+    syscall
+    cmp rax, 32
+    jl .rh_fail
+    movzx ecx, byte [x11_buf]
+    cmp ecx, 1
+    je .rh_ok
+    ja .rh_read                   ; an event: not ours
+.rh_fail:
+    mov dword [x11_buf + 8], 0
+    mov rax, -1
+.rh_ok:
+    ret
+
 ; x11_drain_until_reply: read from x11_fd into x11_buf until a reply
 ; (type 1) lands. Events (type 2..127) that arrive in the meantime are
 ; discarded — fine while we're inside a one-shot setup, missed events
@@ -5387,11 +5412,7 @@ x11_set_wm_hints:
     syscall
     inc dword [x11_seq]
     ; Read reply
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]   ; atom at offset 8
     mov [wm_protocols_atom], eax
 
@@ -5423,11 +5444,7 @@ x11_set_wm_hints:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [wm_delete_atom], eax
 
@@ -5460,11 +5477,7 @@ x11_set_wm_hints:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [tile_shell_pid_atom], eax
 
@@ -5499,11 +5512,7 @@ x11_set_wm_hints:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [net_wm_pid_atom], eax
 
@@ -5700,11 +5709,7 @@ x11_intern_sel_atoms:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [clipboard_atom], eax
 
@@ -5736,11 +5741,7 @@ x11_intern_sel_atoms:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [utf8_string_atom], eax
 
@@ -5772,11 +5773,7 @@ x11_intern_sel_atoms:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [targets_atom], eax
 
@@ -5808,11 +5805,7 @@ x11_intern_sel_atoms:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     mov eax, [x11_buf + 8]
     mov [glass_sel_atom], eax
 
@@ -17445,11 +17438,7 @@ check_compositor:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     cmp rax, 32
     jl .cc_done
     mov eax, [x11_buf + 8]
@@ -17468,11 +17457,7 @@ check_compositor:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     cmp rax, 32
     jl .cc_done
     mov eax, [x11_buf + 8]
@@ -23010,11 +22995,7 @@ intern_atom_now:
     mov rdi, [x11_fd]
     syscall
     inc dword [x11_seq]
-    mov rax, SYS_READ
-    mov rdi, [x11_fd]
-    lea rsi, [x11_buf]
-    mov rdx, 32
-    syscall
+    call x11_reply_hdr
     xor ecx, ecx
     cmp rax, 32
     jl .ian_done

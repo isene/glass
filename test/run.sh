@@ -34,7 +34,7 @@ for c in "$HERE"/cases/*.sh; do
     name=$(basename "$c" .sh)
     [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
     res=$T/$name.res
-    HOME=$T/home PATH=$T/bin:$PATH DISPLAY=:$D RESULT=$res LIB=$HERE/lib.sh \
+    HOME=$T/home PATH=$T/bin:$PATH DISPLAY=:$D RESULT=$res LIB=$HERE/lib.sh GLASS=$GLASS \
         "$GLASS" -e "$c" >"$T/$name.log" 2>&1 &
     gp=$!
     for _ in {1..150}; do kill -0 $gp 2>/dev/null || break; sleep 0.1; done
