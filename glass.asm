@@ -2862,8 +2862,11 @@ x11_drain_until_reply_at:
 ; lands, dropping any event read first. An event can come before a
 ; reply at startup: a ClientMessage that reached our new window shifted
 ; every later reply by one, so RENDER got major opcode 0 and no text
-; was drawn. Returns rax = 32 on a reply. On an X error or a failed
-; read it returns -1 with the atom field [x11_buf + 8] zeroed.
+; was drawn. An X error is dropped the same way: it answers an earlier
+; request that has no reply (Xorg refused a CreateGC), and taking it as
+; the reply shifted the rest just like an event did. Returns rax = 32 on
+; a reply. On a failed read it returns -1 with the atom field
+; [x11_buf + 8] zeroed.
 x11_reply_hdr:
 .rh_read:
     mov rax, SYS_READ
@@ -2873,10 +2876,9 @@ x11_reply_hdr:
     syscall
     cmp rax, 32
     jl .rh_fail
-    movzx ecx, byte [x11_buf]
-    cmp ecx, 1
+    cmp byte [x11_buf], 1
     je .rh_ok
-    ja .rh_read                   ; an event: not ours
+    jmp .rh_read                  ; an event or an error: not ours
 .rh_fail:
     mov dword [x11_buf + 8], 0
     mov rax, -1
@@ -3715,7 +3717,9 @@ x11_create_gc:
     mov [rdi+4], eax
     mov eax, [win_id]
     mov [rdi+8], eax
-    mov dword [rdi+12], GC_FOREGROUND
+    ; Two values, so two bits. With GC_FOREGROUND alone Xorg answers
+    ; BadLength, this GC never exists, and no background is filled.
+    mov dword [rdi+12], GC_FOREGROUND | GC_GRAPHICS_EXP
     ; bg fill GC: use cfg_bg_pixel or black
     cmp byte [cfg_bg_set], 1
     jne .xgcbg_def
